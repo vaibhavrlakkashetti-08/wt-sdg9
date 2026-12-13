@@ -1,17 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Edit3, MessageSquare, Trash2 } from "lucide-react";
+import { ArrowLeft, Edit3, MessageSquare } from "lucide-react";
 import Button from "../../components/Button.jsx";
 import EmptyState from "../../components/EmptyState.jsx";
 import ErrorState from "../../components/ErrorState.jsx";
 import LoadingState from "../../components/LoadingState.jsx";
-import Modal from "../../components/Modal.jsx";
 import PageHeader from "../../components/PageHeader.jsx";
-import TextArea from "../../components/TextArea.jsx";
-import { useAuth } from "../../hooks/useAuth.js";
-import { useToast } from "../../hooks/useToast.js";
-import { createIssueComment, getIssue, getProject, listIssueActivity, listIssueComments } from "../../services/issueApi.js";
-import { getApiErrorMessage, platformApi } from "../../services/platformApi.js";
+import { getIssue, getProject, listIssueActivity, listIssueComments } from "../../services/issueApi.js";
+import { getApiErrorMessage } from "../../services/platformApi.js";
 import { displayName, formatDate } from "./issueFormatters.js";
 import { IssuePriorityLabel, IssueStatusBadge, IssueTypeLabel } from "./IssueBadges.jsx";
 
@@ -25,10 +21,6 @@ function ownsProject(project, user) {
 
 function isMember(project, user) {
   return (project?.members ?? []).some((membership) => referenceId(membership.student) === user?.id);
-}
-
-function AuthRequired() {
-  return <ErrorState title="Sign in required" message="Sign in with your campus account to view issue details." />;
 }
 
 function ActivityList({ events }) {
@@ -52,28 +44,15 @@ function ActivityList({ events }) {
 export default function IssueDetailPage() {
   const { issueId } = useParams();
   const navigate = useNavigate();
-  const { user, status: authStatus } = useAuth();
-  const { notify } = useToast();
   const [issue, setIssue] = useState(null);
   const [project, setProject] = useState(null);
   const [comments, setComments] = useState([]);
   const [activity, setActivity] = useState([]);
   const [commentsAllowed, setCommentsAllowed] = useState(true);
-  const [comment, setComment] = useState("");
-  const [commentError, setCommentError] = useState("");
-  const [commentSaving, setCommentSaving] = useState(false);
-  const [commentToDelete, setCommentToDelete] = useState(null);
-  const [deletingComment, setDeletingComment] = useState(false);
   const [loadState, setLoadState] = useState("loading");
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    if (authStatus === "loading") return undefined;
-    if (!user) {
-      setLoadState("anonymous");
-      return undefined;
-    }
-
     const controller = new AbortController();
     setLoadState("loading");
     setErrorMessage("");
@@ -106,55 +85,14 @@ export default function IssueDetailPage() {
 
     loadIssue();
     return () => controller.abort();
-  }, [authStatus, user, issueId]);
+  }, [issueId]);
 
-  async function submitComment(event) {
-    event.preventDefault();
-    if (!comment.trim()) {
-      setCommentError("Enter a comment before posting.");
-      return;
-    }
-    setCommentSaving(true);
-    setCommentError("");
-    try {
-      const created = await createIssueComment(issueId, comment.trim());
-      const author = { id: user.id, name: user.name, profileImage: user.profileImage };
-      setComments((current) => [...current, { ...created, author }]);
-      setComment("");
-      notify("Comment added.", { tone: "success" });
-    } catch (error) {
-      setCommentError(getApiErrorMessage(error, "Comment could not be added."));
-    } finally {
-      setCommentSaving(false);
-    }
-  }
-
-  async function confirmDeleteComment() {
-    if (!commentToDelete) return;
-    setDeletingComment(true);
-    try {
-      await platformApi.delete(`/comments/${commentToDelete._id}`);
-      setComments((current) => current.filter((item) => item._id !== commentToDelete._id));
-      notify("Comment deleted.", { tone: "success" });
-      setCommentToDelete(null);
-    } catch (error) {
-      setCommentError(getApiErrorMessage(error, "Comment could not be deleted."));
-      setCommentToDelete(null);
-    } finally {
-      setDeletingComment(false);
-    }
-  }
-
-  if (authStatus === "loading" || loadState === "loading") return <LoadingState label="Loading issue details" rows={6} />;
-  if (!user || loadState === "anonymous") return <AuthRequired />;
+  if (loadState === "loading") return <LoadingState label="Loading issue details" rows={6} />;
   if (loadState === "error") return <ErrorState title="Issue unavailable" message={errorMessage} onRetry={() => navigate(0)} />;
   if (!issue || !project) return null;
 
-  const manager = ownsProject(project, user);
-  const reporterCanEdit = referenceId(issue.reporter) === user.id && issue.status === "open";
-  const canEdit = manager || reporterCanEdit;
-  const canComment = manager || isMember(project, user);
-  const commentsEnabled = !["closed", "rejected"].includes(issue.status);
+  const manager = false;
+  const canEdit = false;
   const projectOwnerName = project.owner?.name ?? "Project owner";
 
   return (
@@ -197,10 +135,7 @@ export default function IssueDetailPage() {
                   <EmptyState title="No comments yet" description="Discussion will appear here." />
                 ) : (
                   <ul className="grid list-none divide-y divide-line border-y border-line p-0">
-                    {comments.map((item) => {
-                      const authorId = referenceId(item.author);
-                      const canDelete = manager || authorId === user.id;
-                      return (
+                    {comments.map((item) => (
                         <li key={item._id} className="flex gap-3 py-4">
                           <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-subtle text-xs font-semibold text-copy">
                             {(item.author?.name ?? "?").slice(0, 1).toUpperCase()}
@@ -212,25 +147,10 @@ export default function IssueDetailPage() {
                             </div>
                             <p className="mt-2 whitespace-pre-wrap text-sm leading-5 text-copy">{item.content}</p>
                           </div>
-                          {canDelete && (
-                            <button type="button" className="grid h-9 w-9 shrink-0 place-items-center rounded text-muted hover:bg-danger/10 hover:text-danger" aria-label={`Delete comment by ${displayName(item.author)}`} onClick={() => setCommentToDelete(item)}>
-                              <Trash2 aria-hidden="true" className="h-4 w-4" />
-                            </button>
-                          )}
                         </li>
-                      );
-                    })}
+                    ))}
                   </ul>
                 )}
-                {commentsEnabled ? (
-                  <form onSubmit={submitComment} className="mt-5 grid gap-3">
-                    {commentError && <p role="alert" className="text-sm text-danger">{commentError}</p>}
-                    <TextArea label="Add a comment" value={comment} onChange={(event) => { setComment(event.target.value); setCommentError(""); }} rows={3} maxLength={10000} placeholder="Share a useful update or question." error={commentError && commentError.startsWith("Enter") ? commentError : undefined} />
-                    <div className="flex justify-end">
-                      <Button type="submit" loading={commentSaving} startIcon={<MessageSquare aria-hidden="true" className="h-4 w-4" />}>Comment</Button>
-                    </div>
-                  </form>
-                ) : <p className="mt-4 text-sm text-muted">Comments are closed for this issue.</p>}
               </>
             )}
           </section>
@@ -266,20 +186,6 @@ export default function IssueDetailPage() {
         </aside>
       </div>
 
-      <Modal
-        open={Boolean(commentToDelete)}
-        onClose={() => !deletingComment && setCommentToDelete(null)}
-        title="Delete comment?"
-        description="This comment will be permanently removed."
-        actions={(
-          <>
-            <Button variant="secondary" disabled={deletingComment} onClick={() => setCommentToDelete(null)}>Cancel</Button>
-            <Button variant="danger" loading={deletingComment} onClick={confirmDeleteComment}>Delete comment</Button>
-          </>
-        )}
-      >
-        {commentToDelete && <p className="text-sm text-copy">Comment by {displayName(commentToDelete.author)} will be deleted.</p>}
-      </Modal>
     </div>
   );
 }

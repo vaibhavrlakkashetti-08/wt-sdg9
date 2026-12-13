@@ -2,7 +2,7 @@ import axios from "axios";
 import { handleUnauthorized } from "./session-events.js";
 
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1",
+  baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:5000/api/v1",
   withCredentials: true,
   headers: {
     Accept: "application/json",
@@ -11,14 +11,23 @@ const apiClient = axios.create({
 
 apiClient.interceptors.response.use((response) => response, handleUnauthorized);
 
+let currentUserRequest;
+
 export async function getApiHealth({ signal } = {}) {
   const response = await apiClient.get("/health", { signal });
   return response.data.data;
 }
 
-export async function getCurrentUser({ signal } = {}) {
-  const response = await apiClient.get("/auth/me", { signal });
-  return response.data.data.user;
+export function getCurrentUser() {
+  if (!currentUserRequest) {
+    currentUserRequest = apiClient
+      .get("/auth/me")
+      .then((response) => response.data.data.user)
+      .finally(() => {
+        currentUserRequest = null;
+      });
+  }
+  return currentUserRequest;
 }
 
 export async function registerAccount(credentials) {

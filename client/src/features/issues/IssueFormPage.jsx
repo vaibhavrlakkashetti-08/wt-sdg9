@@ -13,7 +13,7 @@ import { useAuth } from "../../hooks/useAuth.js";
 import { useToast } from "../../hooks/useToast.js";
 import { createIssue, getIssue, getProject, listProjects, updateIssue } from "../../services/issueApi.js";
 import { getApiErrorMessage } from "../../services/platformApi.js";
-import { editableIssueStatus } from "./issueFormatters.js";
+import { issueStatusTransitionOptions } from "./issueFormatters.js";
 
 const initialValues = {
   projectId: "",
@@ -29,8 +29,12 @@ function referenceId(reference) {
   return reference?._id ?? reference?.id ?? reference ?? "";
 }
 
-function hasManagementAccess(user, issue, project) {
+function hasManagementAccess(user, project) {
   return user?.role === "admin" || referenceId(project?.owner) === user?.id;
+}
+
+function isProjectMember(project, user) {
+  return (project?.members ?? []).some((membership) => referenceId(membership.student) === user?.id);
 }
 
 function AuthRequired() {
@@ -104,16 +108,16 @@ export default function IssueFormPage({ mode = "create" }) {
         if (isCreate) {
           const response = await listProjects({ limit: 100 }, { signal: controller.signal });
           let availableProjects = response.data.projects;
-          if (preselectedProjectId && !availableProjects.some((item) => referenceId(item) === preselectedProjectId)) {
-            try {
-              const selectedProject = await getProject(preselectedProjectId, { signal: controller.signal });
-              availableProjects = [...availableProjects, selectedProject];
-            } catch {
-              // The project selector stays limited to projects returned by the API.
-            }
+          let selectedProject = availableProjects.find((item) => String(referenceId(item)) === preselectedProjectId);
+
+          if (preselectedProjectId && !selectedProject) {
+            selectedProject = await getProject(preselectedProjectId, { signal: controller.signal });
+            availableProjects = [...availableProjects, selectedProject];
           }
+
           const selectedProjectId = preselectedProjectId || (availableProjects.length === 1 ? referenceId(availableProjects[0]) : "");
           setProjects(availableProjects);
+          setProject(selectedProject ?? null);
           setForm((current) => ({ ...current, projectId: selectedProjectId }));
           setLoadState("ready");
           return;
@@ -127,8 +131,8 @@ export default function IssueFormPage({ mode = "create" }) {
           title: issueData.title ?? "",
           description: issueData.description ?? "",
           type: issueData.type ?? "bug",
-          priority: issueData.priority === "urgent" ? "high" : issueData.priority ?? "medium",
-          status: editableIssueStatus(issueData.status),
+          priority: issueData.priority ?? "medium",
+          status: issueData.status ?? "open",
           assignee: referenceId(issueData.assignee),
         };
         setIssue(issueData);
@@ -147,8 +151,13 @@ export default function IssueFormPage({ mode = "create" }) {
     return () => controller.abort();
   }, [authStatus, user, isCreate, issueId, preselectedProjectId]);
 
-  const manager = !isCreate && hasManagementAccess(user, issue, project);
-  const reporterCanEdit = !isCreate && referenceId(issue?.reporter) === user?.id && issue?.status === "open";
+  const projectApproved = project?.status === "approved";
+  const manager = !isCreate && projectApproved && hasManagementAccess(user, project);
+  const reporterCanEdit = !isCreate
+    && projectApproved
+    && isProjectMember(project, user)
+    && referenceId(issue?.reporter) === user?.id
+    && issue?.status === "open";
   const canEdit = isCreate || manager || reporterCanEdit;
   const members = (project?.members ?? []).map((membership) => membership.student).filter(Boolean);
   const people = [project?.owner, ...members].filter((person) => person && referenceId(person));
@@ -158,6 +167,7 @@ export default function IssueFormPage({ mode = "create" }) {
     setForm((current) => ({ ...current, [field]: value }));
     setFieldErrors((current) => ({ ...current, [field]: undefined }));
     setFormError("");
+    if (field === "projectId") setProject(null);
   }
 
   function applyValidationErrors(error) {
@@ -169,6 +179,7 @@ export default function IssueFormPage({ mode = "create" }) {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (saving) return;
     setFormError("");
     setFieldErrors({});
 
@@ -207,7 +218,6 @@ export default function IssueFormPage({ mode = "create" }) {
       }
       if (Object.keys(changes).length === 0) {
         setFormError("There are no changes to save.");
-        setSaving(false);
         return;
       }
 
@@ -224,9 +234,10 @@ export default function IssueFormPage({ mode = "create" }) {
   if (authStatus === "loading" || loadState === "loading") return <LoadingState label={isCreate ? "Loading projects" : "Loading issue"} rows={4} />;
   if (!user || loadState === "anonymous") return <AuthRequired />;
   if (loadState === "error") return <ErrorState title="Issue form unavailable" message={loadError} />;
+  if (!isCreate && !projectApproved) return <ErrorState title="Issue cannot be edited" message="Issues can only be changed while the project is approved." />;
   if (!isCreate && !canEdit) return <ErrorState title="You cannot edit this issue" message="Only the issue reporter can edit an open issue. Project owners and administrators can manage issue fields." />;
   if (isCreate && projects.length === 0) {
-    return <EmptyState title="No accessible projects" description="An approved project must be available to create an issue." action={<Button as={Link} to="/issues" variant="secondary">Back to issues</Button>} />;
+    return <EmptyState title="No projects available" description="Open an approved project you own or belong to and choose Report an issue." action={<Button as={Link} to="/projects" variant="secondary">Browse projects</Button>} />;
   }
 
   return (
@@ -240,7 +251,14 @@ export default function IssueFormPage({ mode = "create" }) {
       <form onSubmit={handleSubmit} noValidate className="grid gap-5">
         {formError && <ErrorState title="Unable to save issue" message={formError} />}
         {isCreate && (
-          <SelectField label="Project" value={form.projectId} onChange={(event) => updateField("projectId", event.target.value)} required error={fieldErrors.projectId}>
+          <SelectField
+            label="Project"
+            value={form.projectId}
+            onChange={(event) => updateField("projectId", event.target.value)}
+            required
+            error={fieldErrors.projectId}
+            hint="You must own or be an approved member of the project to report an issue."
+          >
             <option value="">Select a project</option>
             {projects.map((item) => <option key={referenceId(item)} value={referenceId(item)}>{item.title}</option>)}
           </SelectField>
@@ -277,10 +295,9 @@ export default function IssueFormPage({ mode = "create" }) {
             </SelectField>
             {!isCreate && manager && (
               <SelectField label="Status" value={form.status} onChange={(event) => updateField("status", event.target.value)}>
-                <option value="open">Open</option>
-                <option value="in_progress">In Progress</option>
-                <option value="resolved">Resolved</option>
-                <option value="closed">Closed</option>
+                {issueStatusTransitionOptions(issue.status).map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
               </SelectField>
             )}
           </div>

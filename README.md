@@ -44,7 +44,7 @@ cd client
 npm run dev
 ```
 
-Open the Vite URL printed in the client terminal (normally `http://localhost:5173`). The status panel requests `GET http://localhost:5000/api/v1/health` through Axios. The health endpoint is a liveness check; readiness is reported separately by `/api/v1/ready`.
+Open `http://127.0.0.1:5500` for the Vite application. Do not open the repository root through Live Server or another static server; the React app requires Vite. The status panel requests `GET http://localhost:5000/api/v1/health` through Axios. The health endpoint is a liveness check; readiness is reported separately by `/api/v1/ready`.
 
 ## Production builds
 

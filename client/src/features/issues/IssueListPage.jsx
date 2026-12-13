@@ -1,24 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import Button from "../../components/Button.jsx";
 import EmptyState from "../../components/EmptyState.jsx";
 import ErrorState from "../../components/ErrorState.jsx";
 import LoadingState from "../../components/LoadingState.jsx";
 import SearchField from "../../components/SearchField.jsx";
 import SelectField from "../../components/SelectField.jsx";
-import { useAuth } from "../../hooks/useAuth.js";
 import { getApiErrorMessage } from "../../services/platformApi.js";
 import { listIssues } from "../../services/issueApi.js";
 import { displayName, formatDate } from "./issueFormatters.js";
 import { IssuePriorityLabel, IssueStatusBadge, IssueTypeLabel } from "./IssueBadges.jsx";
 
 const pageSize = 20;
-
-function AuthNotice({ status }) {
-  const message = status === "error" ? "Your session could not be checked. Try reloading the page." : "Sign in to browse campus issues.";
-  return <ErrorState title="Authentication required" message={message} />;
-}
 
 function IssueTable({ issues }) {
   return (
@@ -83,7 +77,6 @@ function IssueCards({ issues }) {
 }
 
 export default function IssueListPage() {
-  const { user, status: authStatus } = useAuth();
   const [issues, setIssues] = useState([]);
   const [meta, setMeta] = useState({ page: 1, total: 0, totalPages: 0 });
   const [status, setStatus] = useState("");
@@ -97,12 +90,6 @@ export default function IssueListPage() {
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    if (authStatus === "loading") return undefined;
-    if (!user) {
-      setLoadState("anonymous");
-      return undefined;
-    }
-
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setLoadState("loading");
@@ -131,7 +118,7 @@ export default function IssueListPage() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [authStatus, user, status, type, priority, assignee, search, page, reloadKey]);
+  }, [status, type, priority, assignee, search, page, reloadKey]);
 
   const resetFilters = () => {
     setStatus("");
@@ -142,8 +129,7 @@ export default function IssueListPage() {
     setPage(1);
   };
 
-  if (authStatus === "loading" || loadState === "loading" && !user) return <LoadingState label="Checking session" />;
-  if (!user) return <AuthNotice status={authStatus} />;
+  if (loadState === "loading") return <LoadingState label="Loading issues" rows={6} />;
   if (loadState === "loading") return <LoadingState label="Loading issues" rows={6} />;
   if (loadState === "error") return <ErrorState title="Issues could not be loaded" message={errorMessage} onRetry={() => setReloadKey((key) => key + 1)} />;
 
@@ -152,9 +138,6 @@ export default function IssueListPage() {
 
   return (
     <div>
-      <div className="mb-5 flex justify-end">
-        <Button as={Link} to="/issues/new" startIcon={<Plus aria-hidden="true" className="h-4 w-4" />}>Create issue</Button>
-      </div>
       <section aria-label="Issue filters" className="mb-5 grid gap-3 border-y border-line py-4 sm:grid-cols-2 xl:grid-cols-5">
         <SearchField label="Search issues" value={search} onValueChange={(value) => { setSearch(value); setPage(1); }} placeholder="Search titles and descriptions" className="sm:col-span-2 xl:col-span-1" />
         <SelectField label="Status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>

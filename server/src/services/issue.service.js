@@ -36,6 +36,9 @@ async function getIssueProject(issue) {
 }
 
 async function getVisibleProjectIds(auth) {
+  if (!auth) {
+    return Project.find({ status: "approved", visibility: "public" }).distinct("_id");
+  }
   if (auth.role === "admin") return Project.find({}).distinct("_id");
   const memberships = await JoinRequest.distinct("project", { student: auth.userId, status: "approved" });
   return Project.find({
