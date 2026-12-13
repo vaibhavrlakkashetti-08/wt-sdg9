@@ -26,7 +26,7 @@ export default function RegisterPage() {
   }
 
   if (user) {
-    return <Navigate to={location.state?.from?.pathname ?? "/"} replace />;
+    return <Navigate to={location.state?.from ?? "/"} replace />;
   }
 
   function updateField(field, value) {
@@ -54,7 +54,7 @@ export default function RegisterPage() {
         confirmPassword: form.confirmPassword,
       });
       notify("Account created.", { tone: "success" });
-      navigate(location.state?.from?.pathname ?? "/", { replace: true });
+      navigate(location.state?.from ?? "/", { replace: true });
     } catch (requestError) {
       setFieldErrors(getServerFieldErrors(requestError));
       setFormError(getApiErrorMessage(

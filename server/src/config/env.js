@@ -33,13 +33,15 @@ export const env = {
   nodeEnv,
   port,
   clientUrl,
-  clientUrls: [
-    clientUrl,
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:5500",
-    "http://127.0.0.1:5500",
-  ],
+  clientUrls: nodeEnv === "production"
+    ? [clientUrl]
+    : [
+        clientUrl,
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5500",
+        "http://127.0.0.1:5500",
+      ],
   mongoUri: process.env.MONGODB_URI,
   databaseRequired: nodeEnv === "production" || process.env.REQUIRE_DATABASE === "true",
   jwtAccessSecret,

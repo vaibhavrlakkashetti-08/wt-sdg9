@@ -119,6 +119,17 @@ export async function requestToJoin(projectId, studentId, role, message = "") {
   }
 }
 
+export async function getJoinRequestStatus(projectId, auth) {
+  const project = await Project.findById(projectId);
+  if (!project) throw new AppError(404, "PROJECT_NOT_FOUND", "Project was not found.");
+  await assertProjectVisible(project, auth);
+
+  return JoinRequest.findOne({ project: projectId, student: auth.userId })
+    .sort({ createdAt: -1 })
+    .select("status createdAt updatedAt -_id")
+    .lean();
+}
+
 export async function listJoinRequests(projectId, query) {
   const { page, limit, skip } = getPagination(query);
   const filter = { project: projectId, status: query.status ?? "pending" };

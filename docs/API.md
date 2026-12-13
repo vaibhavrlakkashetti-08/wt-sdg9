@@ -61,6 +61,10 @@ Authentication: project owner or admin. This endpoint **archives** the project (
 
 Authentication: student. Request body: `{ "message": "Optional note to the project owner." }` (message may be omitted). The project must be approved and public. Creates a pending request and returns `201`. Duplicate pending requests, existing memberships, or owner self-requests return `409`.
 
+### `GET /api/projects/:projectId/join-status`
+
+Authentication: required. Returns only the authenticated user's latest request for this project, with `status`, `createdAt`, and `updatedAt`, or `null` if they have no request. Project visibility rules still apply; other users' requests and decision notes are never returned.
+
 ### `GET /api/projects/:projectId/requests`
 
 Authentication: project owner or admin. Query: `status` (`pending` default, `approved`, `rejected`, `cancelled`), `page`, `limit`. Student emails are not included in the response.

@@ -40,7 +40,7 @@ export default function LoginPage() {
   }
 
   if (user) {
-    return <Navigate to={location.state?.from?.pathname ?? "/"} replace />;
+    return <Navigate to={location.state?.from ?? "/"} replace />;
   }
 
   function updateField(field, value) {
@@ -62,7 +62,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await login({ email: form.email.trim(), password: form.password });
-      navigate(location.state?.from?.pathname ?? "/", { replace: true });
+      navigate(location.state?.from ?? "/", { replace: true });
     } catch (requestError) {
       setFormError(getApiErrorMessage(
         requestError,

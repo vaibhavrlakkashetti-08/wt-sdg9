@@ -220,6 +220,21 @@ test("membership endpoints prevent duplicate joins and restrict request decision
   assert.equal(joinResponse.status, 201);
   assert.equal(joinRequest.status, "pending");
 
+  const missingAuthStatus = await api(`/api/projects/${project.id}/join-status`);
+  assert.equal(missingAuthStatus.status, 401);
+  const ownerStatus = await api(`/api/projects/${project.id}/join-status`, { token: tokens.owner });
+  assert.equal(ownerStatus.status, 200);
+  assert.equal((await ownerStatus.json()).data.joinRequest, null);
+  const studentStatus = await api(`/api/projects/${project.id}/join-status`, { token: tokens.outsider });
+  const pendingStatus = (await studentStatus.json()).data.joinRequest;
+  assert.equal(studentStatus.status, 200);
+  assert.equal(pendingStatus.status, "pending");
+  assert.equal(pendingStatus.message, undefined);
+  assert.equal(pendingStatus.student, undefined);
+
+  const privateProjectStatus = await api(`/api/projects/${privateProject.id}/join-status`, { token: tokens.outsider });
+  assert.equal(privateProjectStatus.status, 404);
+
   const duplicateJoin = await api(`/api/projects/${project.id}/join`, { method: "POST", token: tokens.outsider, body: {} });
   assert.equal(duplicateJoin.status, 409);
 
@@ -231,15 +246,46 @@ test("membership endpoints prevent duplicate joins and restrict request decision
   assert.equal(requestsBody.data.requests.length, 1);
   assert.equal(requestsBody.data.requests[0].student.email, undefined);
 
-  const decision = await api(`/api/projects/${project.id}/requests/${joinRequest._id}`, {
+  const rejection = await api(`/api/projects/${project.id}/requests/${joinRequest._id}`, {
+    method: "PATCH",
+    token: tokens.owner,
+    body: { status: "rejected", decisionNote: "The project is not accepting this role yet." },
+  });
+  assert.equal(rejection.status, 200);
+  assert.equal((await rejection.json()).data.joinRequest.status, "rejected");
+  const rejectedStatus = await api(`/api/projects/${project.id}/join-status`, { token: tokens.outsider });
+  const rejectedStatusBody = await rejectedStatus.json();
+  assert.equal(rejectedStatusBody.data.joinRequest.status, "rejected");
+  assert.equal(rejectedStatusBody.data.joinRequest.message, undefined);
+  assert.equal(rejectedStatusBody.data.joinRequest.decisionNote, undefined);
+
+  const retryResponse = await api(`/api/projects/${project.id}/join`, {
+    method: "POST",
+    token: tokens.outsider,
+    body: {},
+  });
+  const retryRequest = (await retryResponse.json()).data.joinRequest;
+  assert.equal(retryResponse.status, 201);
+  assert.equal(retryRequest.status, "pending");
+  const retryDuplicate = await api(`/api/projects/${project.id}/join`, { method: "POST", token: tokens.outsider, body: {} });
+  assert.equal(retryDuplicate.status, 409);
+
+  const decision = await api(`/api/projects/${project.id}/requests/${retryRequest._id}`, {
     method: "PATCH",
     token: tokens.owner,
     body: { status: "approved", decisionNote: "Welcome aboard." },
   });
   assert.equal(decision.status, 200);
   assert.equal((await decision.json()).data.joinRequest.status, "approved");
+  const acceptedStatus = await api(`/api/projects/${project.id}/join-status`, { token: tokens.outsider });
+  assert.equal((await acceptedStatus.json()).data.joinRequest.status, "approved");
 
-  const repeatDecision = await api(`/api/projects/${project.id}/requests/${joinRequest._id}`, {
+  const acceptedProject = await api(`/api/projects/${project.id}`, { token: tokens.outsider });
+  const acceptedProjectBody = await acceptedProject.json();
+  assert.equal(acceptedProject.status, 200);
+  assert.ok(acceptedProjectBody.data.project.members.some((item) => item.student._id === outsider.id));
+
+  const repeatDecision = await api(`/api/projects/${project.id}/requests/${retryRequest._id}`, {
     method: "PATCH",
     token: tokens.owner,
     body: { status: "approved" },
@@ -292,6 +338,13 @@ test("issue and comment endpoints enforce membership, filters, ownership, and hi
   assert.equal(issueResponse.status, 201);
   assert.equal(issueForWorkflow.status, "open");
   assert.equal(issueForWorkflow.priority, "medium");
+
+  const publicIssueList = await api(`/api/issues?projectId=${project.id}`);
+  assert.equal(publicIssueList.status, 200);
+  const publicIssueRead = await api(`/api/issues/${issueForWorkflow._id}`);
+  assert.equal(publicIssueRead.status, 200);
+  const publicCommentRead = await api(`/api/issues/${issueForWorkflow._id}/comments`);
+  assert.equal(publicCommentRead.status, 403);
 
   const urgentIssueResponse = await api("/api/issues", {
     method: "POST",

@@ -2,6 +2,7 @@ import {
   archiveProject,
   createProject as createProjectService,
   decideJoinRequest,
+  getJoinRequestStatus as getJoinRequestStatusService,
   getProject as getProjectService,
   listJoinRequests,
   listProjects,
@@ -40,6 +41,11 @@ export async function deleteProject(request, response) {
 export async function joinProject(request, response) {
   const joinRequest = await requestToJoin(request.params.projectId, request.auth.userId, request.auth.role, request.body.message);
   return sendSuccess(response, { joinRequest }, { statusCode: 201 });
+}
+
+export async function getJoinRequestStatus(request, response) {
+  const joinRequest = await getJoinRequestStatusService(request.params.projectId, request.auth);
+  return sendSuccess(response, { joinRequest });
 }
 
 export async function getJoinRequests(request, response) {

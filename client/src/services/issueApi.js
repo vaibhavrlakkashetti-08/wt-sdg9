@@ -44,3 +44,14 @@ export async function getProject(projectId, { signal } = {}) {
   const response = await platformApi.get(`/projects/${projectId}`, { signal });
   return response.data.data.project;
 }
+
+export async function getProjectJoinStatus(projectId, { signal } = {}) {
+  const response = await platformApi.get(`/projects/${projectId}/join-status`, { signal });
+  return response.data.data.joinRequest;
+}
+
+export async function requestToJoinProject(projectId, message = "") {
+  const body = message.trim() ? { message: message.trim() } : {};
+  const response = await platformApi.post(`/projects/${projectId}/join`, body);
+  return response.data.data.joinRequest;
+}

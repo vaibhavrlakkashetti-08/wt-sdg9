@@ -4,6 +4,7 @@ import {
   deleteProject,
   deleteProjectMember,
   getJoinRequests,
+  getJoinRequestStatus,
   getProject,
   getProjects,
   joinProject,
@@ -32,6 +33,7 @@ router.put("/:projectId", authenticate, validateObjectIdParams("projectId"), req
 router.delete("/:projectId", authenticate, validateObjectIdParams("projectId"), requireProjectOwner, deleteProject);
 
 router.post("/:projectId/join", authenticate, validateObjectIdParams("projectId"), validateRequest({ body: validateJoinBody }), joinProject);
+router.get("/:projectId/join-status", authenticate, validateObjectIdParams("projectId"), getJoinRequestStatus);
 router.get("/:projectId/requests", authenticate, validateObjectIdParams("projectId"), requireProjectOwner, validateRequest({ query: validateJoinRequestListQuery }), getJoinRequests);
 router.patch("/:projectId/requests/:requestId", authenticate, validateObjectIdParams("projectId", "requestId"), requireProjectOwner, validateRequest({ body: validateJoinDecisionBody }), patchJoinRequest);
 router.delete("/:projectId/members/:userId", authenticate, validateObjectIdParams("projectId", "userId"), requireProjectOwner, deleteProjectMember);
